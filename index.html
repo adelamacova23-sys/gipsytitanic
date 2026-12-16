@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gipsytitanic</title>
+  <style>
+    *{box-sizing:border-box} body{margin:0;min-height:100vh;background:#090909;color:#f5f5f5;font:16px Arial,sans-serif;display:grid;place-items:center;padding:22px}
+    main{width:min(100%,520px);background:#171717;border:1px solid #333;border-radius:18px;padding:26px;box-shadow:0 18px 60px #000}
+    h1{letter-spacing:2px;text-align:center;margin:0 0 10px} p{color:#c8c8c8;line-height:1.5}
+    label{display:flex;gap:10px;align-items:flex-start;margin:20px 0;color:#eee}
+    button{width:100%;padding:14px;border:0;border-radius:10px;margin-top:10px;font-weight:bold;font-size:16px;background:#eee;color:#111}
+    button:disabled{opacity:.45} video{width:100%;margin-top:16px;border-radius:12px;background:#000;display:none}
+    #status{min-height:24px;margin-top:14px;color:#ddd}
+    .note{font-size:13px;color:#999}
+  </style>
+</head>
+<body>
+<main>
+  <h1>GIPSYTITANIC</h1>
+  <p>Pořízení fotografie je dobrovolné. Kamera se spustí pouze po tvém souhlasu a po povolení v prohlížeči. Fotografie se odešle až po samostatném potvrzení.</p>
+  <label><input id="consent" type="checkbox"> Souhlasím se spuštěním přední kamery a pořízením fotografie.</label>
+  <button id="start">Spustit přední kameru</button>
+  <video id="video" autoplay playsinline></video>
+  <button id="capture" disabled>Vyfotit</button>
+  <button id="send" disabled>Odeslat fotografii e-mailem</button>
+  <button id="stop" disabled>Zastavit kameru</button>
+  <canvas id="canvas" hidden></canvas>
+  <div id="status" role="status"></div>
+  <p class="note">Kamera vyžaduje zabezpečené připojení HTTPS a výslovné povolení v zařízení.</p>
+</main>
+<script>
+const consent=document.getElementById('consent'), video=document.getElementById('video');
+const capture=document.getElementById('capture'), send=document.getElementById('send');
+const stop=document.getElementById('stop'), status=document.getElementById('status');
+const canvas=document.getElementById('canvas'); let stream=null, photo=null;
+document.getElementById('start').onclick=async()=>{
+  if(!consent.checked){status.textContent='Nejdřív potvrď souhlas.';return;}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+    video.srcObject=stream; video.style.display='block'; capture.disabled=false; stop.disabled=false;
+    status.textContent='Kamera je zapnutá. Můžeš se podívat do náhledu.';
+  }catch(e){status.textContent='Kameru se nepodařilo spustit nebo nebylo uděleno povolení.';}
+};
+capture.onclick=()=>{
+  if(!stream||!consent.checked)return;
+  canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+  canvas.getContext('2d').drawImage(video,0,0);
+  canvas.toBlob(blob=>{photo=blob;send.disabled=!blob;status.textContent='Fotografie pořízena. Odeslání potvrď samostatným tlačítkem.'},'image/jpeg',0.9);
+};
+send.onclick=async()=>{
+  if(!photo||!consent.checked)return;
+  if(!confirm('Opravdu chceš tuto fotografii odeslat e-mailem správci webu?'))return;
+  const data=new FormData(); data.append('photo',photo,'photo.jpg'); data.append('consent','yes'); data.append('confirmSend','yes');
+  send.disabled=true; status.textContent='Odesílám…';
+  try{const r=await fetch('/send-photo',{method:'POST',body:data});status.textContent=await r.text();}
+  catch(e){status.textContent='Odeslání se nezdařilo.';}
+  send.disabled=false;
+};
+stop.onclick=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.style.display='none';capture.disabled=true;stop.disabled=true;status.textContent='Kamera je vypnutá.';};
+consent.onchange=()=>{if(!consent.checked){send.disabled=true;photo=null;if(stream)stop.click();}};
+</script>
+</body>
+</html>
